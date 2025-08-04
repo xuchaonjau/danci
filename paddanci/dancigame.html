@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>🍭单词对对碰</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{
+  --pink:#ff5c8a;
+  --blue:#3fa9f5;
+  --green:#40e0d0;
+  --purple:#b36bff;
+  --yellow:#ffd93d;
+  --font-main:'Comic Sans MS','Segoe UI',sans-serif;
+}
+
+/* 通用 */
+*{box-sizing:border-box;font-family:var(--font-main)}
+body{
+  margin:0;
+  min-height:100vh;
+  background:linear-gradient(135deg,#2c003e 0%,#5c007a 50%,#9b30a9 100%);
+  color:#fff;
+  display:flex;
+  justify-content:center;
+  align-items:flex-start;          /* 平板竖屏时顶部对齐，避免内容被裁剪 */
+  padding:10px;
+  overflow:auto;
+}
+
+/* 游戏容器：最大宽度 1024px，适配平板横屏 */
+.game-container{
+  width:100%;
+  max-width:1024px;
+  background:rgba(0,0,0,.25);
+  border:4px dashed var(--yellow);
+  border-radius:30px;
+  padding:20px;
+  backdrop-filter:blur(8px);
+  margin-top:env(safe-area-inset-top); /* 适配刘海屏 */
+}
+
+/* 标题 */
+header{text-align:center;margin-bottom:15px}
+h1{margin:0;font-size:2.6em;text-shadow:2px 2px 4px #000}
+p{font-size:1.5em;font-weight:700;margin:6px 0 16px}
+
+/* 控制按钮 */
+.controls{
+  display:flex;
+  justify-content:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin:10px 0;
+}
+.btn{
+  padding:12px 26px;
+  border:none;
+  border-radius:50px;
+  font-weight:700;
+  cursor:pointer;
+  transition:.3s;
+  box-shadow:0 4px 10px rgba(0,0,0,.2);
+  font-size:1.05em;
+}
+.btn-pink{background:var(--pink);color:#fff}
+.btn-blue{background:var(--blue);color:#fff}
+.btn:hover{transform:translateY(-3px)}
+
+/* 主区域：平板竖屏时改为纵向排列 */
+#mainBoard{
+  display:flex;
+  gap:20px;
+  align-items:flex-start;
+}
+/* 左侧统计面板：固定 240px，平板竖屏时变为 100% 宽度并排在顶部 */
+.leftPanel{
+  flex:0 0 240px;
+  background:rgba(0,0,0,.25);
+  border:3px solid var(--green);
+  border-radius:30px;
+  padding:15px;
+  display:flex;
+  flex-direction:column;
+  gap:15px;
+}
+.panelTitle{
+  text-align:center;
+  font-weight:700;
+  font-size:1.2em;
+  margin-bottom:8px;
+}
+.statItem{
+  display:flex;
+  justify-content:space-between;
+  font-weight:600;
+  margin:4px 0;
+}
+.errorList{
+  max-height:200px;
+  overflow-y:auto;
+  background:rgba(255,255,255,.1);
+  border-radius:10px;
+  padding:5px;
+}
+.errorItem{
+  background:rgba(255,255,255,.15);
+  border-left:4px solid var(--yellow);
+  padding:6px 10px;
+  border-radius:8px;
+  margin-bottom:6px;
+  font-size:.9em;
+}
+
+/* 单词列容器 */
+.columnWrap{
+  flex:2;
+  display:flex;
+  gap:20px;
+}
+.column{
+  flex:1;
+  /* 平板竖屏时高度自适应，不再固定 480px */
+  height:480px;
+  overflow-y:auto;
+  background:rgba(255,255,255,.1);
+  border:3px solid var(--blue);
+  border-radius:30px;
+  padding:15px;
+}
+.columnTitle{
+  text-align:center;
+  font-weight:700;
+  font-size:1.2em;
+  background:var(--blue);
+  color:#fff;
+  border-radius:30px;
+  padding:8px 0;
+  margin-bottom:10px;
+}
+
+/* 单词卡片 */
+.card{
+  margin:8px;
+  padding:14px 18px;
+  font-size:1.2em;
+  font-weight:700;
+  border-radius:50px;
+  box-shadow:0 4px 8px rgba(0,0,0,.2);
+  cursor:pointer;
+  transition:.25s;
+  text-align:center;
+}
+.card:hover{transform:translateY(-4px) scale(1.06)}
+.engCard{background:linear-gradient(135deg,var(--pink),#ff85a2cc);color:#fff}
+.cnCard{background:linear-gradient(135deg,var(--green),#40e0d0cc);color:#fff}
+.card.selected{outline:4px solid #fff}
+
+/* 弹窗 */
+.modal{
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.5);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  z-index:999;
+  opacity:0;
+  pointer-events:none;
+  transition:.3s;
+}
+.modal.show{opacity:1;pointer-events:auto}
+.modalCard{
+  background:#fff;
+  color:#333;
+  border:4px solid var(--pink);
+  border-radius:30px;
+  padding:30px 50px;
+  text-align:center;
+  box-shadow:0 8px 20px rgba(0,0,0,.25);
+  max-width:90vw;
+}
+
+/* ===== 平板竖屏适配 ===== */
+@media (max-width: 768px) and (orientation: portrait){
+  body{align-items:flex-start;padding:8px}
+  .game-container{
+    padding:15px;
+    border-radius:20px;
+    margin-bottom:env(safe-area-inset-bottom);
+  }
+  h1{font-size:2.2em}
+  p{font-size:1.3em}
+  .btn{
+    padding:10px 20px;
+    font-size:1em;
+  }
+
+  /* 统计面板改为顶部通栏 */
+  #mainBoard{
+    flex-direction:column;
+  }
+  .leftPanel{
+    flex:none;
+    width:100%;
+    margin-bottom:15px;
+  }
+  .errorList{max-height:140px}
+
+  /* 两列单词上下排列 */
+  .columnWrap{
+    flex-direction:column;
+  }
+  .column{
+    height:auto;
+    max-height:42vh;   /* 留出滚动空间，防止键盘弹出遮挡 */
+    border-radius:20px;
+  }
+  .columnTitle{
+    font-size:1.1em;
+    padding:6px 0;
+  }
+
+  /* 卡片稍小一点 */
+  .card{
+    font-size:1.1em;
+    padding:12px 16px;
+  }
+}
+
+/* ===== 平板横屏适配 ===== */
+@media (max-width: 1024px) and (orientation: landscape){
+  .game-container{padding:15px}
+  h1{font-size:2.4em}
+  p{font-size:1.4em}
+  .btn{padding:11px 24px;font-size:1em}
+  .column{height:420px}
+}
+</style>
+</head>
+<body>
+<div class="game-container">
+  <header>
+    <h1>🍭 单词对对碰</h1>
+    <p>点击英文 → 再点对应中文，配对成功即可消除！</p>
+    <div class="controls">
+      <button class="btn btn-pink" id="toggleSound">🔊 音效：开</button>
+      <button class="btn btn-blue" id="toggleSpeech">🗣 朗读：开</button>
+      <button class="btn btn-pink" id="togglePhonetic" style="display:none">🔤 音标：关</button>
+      <button class="btn btn-pink" onclick="resetSameRound()">🔄 重玩本轮</button>
+      <label for="wordFile" class="btn btn-blue">📂 导入单词</label>
+      <input type="file" id="wordFile" accept=".txt,.csv" style="display:none">
+    </div>
+    <div id="timer" style="font-weight:700;font-size:1.3em;margin-top:6px">⏱ 用时：0 秒</div>
+  </header>
+
+  <div id="mainBoard">
+    <div class="leftPanel">
+      <div>
+        <div class="panelTitle">📊 统计</div>
+        <div class="statItem"><b>总学习：</b><span id="totalWords">0</span></div>
+        <div class="statItem"><b>✅ 正确：</b><span id="correctWords">0</span></div>
+        <div class="statItem"><b>❌ 错误：</b><span id="errorWords">0</span></div>
+        <div class="statItem"><b>🎯 正确率：</b><span id="accuracyRate">0%</span></div>
+      </div>
+      <div>
+        <div class="panelTitle">📝 错题本</div>
+        <div class="errorList" id="errorList"></div>
+      </div>
+    </div>
+    <div class="columnWrap">
+      <div class="column">
+        <div class="columnTitle">🐱 英文单词</div>
+        <div id="englishColumn"></div>
+      </div>
+      <div class="column">
+        <div class="columnTitle">🐶 中文翻译</div>
+        <div id="chineseColumn"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="msgModal">
+  <div class="modalCard"><div id="msgText"></div></div>
+</div>
+
+<audio id="sndClick" src="sounds/click.mp3"></audio>
+<audio id="sndSuccess" src="sounds/success.mp3"></audio>
+<audio id="sndError" src="sounds/error.mp3"></audio>
+<audio id="sndWin" src="sounds/win.mp3"></audio>
+
+<script>
+const state={
+  all:[
+    {eng:'apple',cn:'苹果',phonetic:'/ˈæpl/',category:'fruit'},
+    {eng:'banana',cn:'香蕉',phonetic:'/bəˈnɑːnə/',category:'fruit'},
+    {eng:'cat',cn:'猫',phonetic:'/kæt/',category:'animal'},
+    {eng:'dog',cn:'狗',phonetic:'/dɒɡ/',category:'animal'},
+    {eng:'happy',cn:'快乐',phonetic:'/ˈhæpi/',category:'emotion'},
+    {eng:'school',cn:'学校',phonetic:'/skuːl/',category:'place'},
+    {eng:'water',cn:'水',phonetic:'/ˈwɔːtə/',category:'substance'},
+    {eng:'book',cn:'书',phonetic:'/bʊk/',category:'item'},
+    {eng:'friend',cn:'朋友',phonetic:'/frend/',category:'people'},
+    {eng:'sun',cn:'太阳',phonetic:'/sʌn/',category:'nature'},
+    {eng:'moon',cn:'月亮',phonetic:'/muːn/',category:'nature'},
+    {eng:'tree',cn:'树',phonetic:'/triː/',category:'nature'},
+    {eng:'car',cn:'汽车',phonetic:'/kɑː/',category:'vehicle'},
+    {eng:'train',cn:'火车',phonetic:'/treɪn/',category:'vehicle'},
+    {eng:'plane',cn:'飞机',phonetic:'/pleɪn/',category:'vehicle'},
+    {eng:'desk',cn:'桌子',phonetic:'/desk/',category:'item'},
+    {eng:'chair',cn:'椅子',phonetic:'/tʃeə/',category:'item'},
+    {eng:'phone',cn:'电话',phonetic:'/fəʊn/',category:'item'},
+    {eng:'computer',cn:'电脑',phonetic:'/kəmˈpjuːtə/',category:'item'},
+    {eng:'music',cn:'音乐',phonetic:'/ˈmjuːzɪk/',category:'abstract'}
+  ],
+  round:[],
+  sel:null,
+  timer:0,
+  tid:null,
+  stats:{total:0,correct:0},
+  sound:true,
+  speech:true,
+  phonetic:false,
+  category:false,
+  errors:[]
+};
+
+const $=id=>document.getElementById(id);
+const rand=a=>a.sort(()=>Math.random()-.5);
+const play=s=>state.sound&&$(s).play();
+const speak=text=>{
+  if(!state.speech) return;
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='en-US';
+  speechSynthesis.speak(u);
+};
+function showModal(html){
+  $('msgText').innerHTML=html;
+  $('msgModal').classList.add('show');
+}
+function closeModal(){$('msgModal').classList.remove('show')}
+
+function renderStats(){
+  $('totalWords').textContent=state.stats.total;
+  $('correctWords').textContent=state.stats.correct;
+  $('errorWords').textContent=state.stats.total-state.stats.correct;
+  $('accuracyRate').textContent=state.stats.total?Math.round(state.stats.correct/state.stats.total*100)+'%':'0%';
+}
+function renderErrors(){
+  $('errorList').innerHTML='';
+  state.errors.forEach(e=>{
+    const div=document.createElement('div');
+    div.className='errorItem';
+    div.textContent=`${e.eng} - ${e.cn}`;
+    $('errorList').appendChild(div);
+  });
+}
+
+function initGame(){
+  clearInterval(state.tid);
+  $('timer').textContent='⏱ 用时：0 秒';
+  state.round=rand([...state.all]).slice(0,20);
+  renderRound();
+}
+function renderRound(){
+  $('englishColumn').innerHTML='';
+  $('chineseColumn').innerHTML='';
+  const eng=rand([...state.round]);
+  const cn=rand([...state.round]);
+  eng.forEach(w=>$('englishColumn').appendChild(makeCard(w,'eng')));
+  cn.forEach(w=>$('chineseColumn').appendChild(makeCard(w,'cn')));
+  startTimer();
+}
+function makeCard(w,type){
+  const card=document.createElement('div');
+  card.className='card '+(type==='eng'?'engCard':'cnCard');
+  card.dataset.word=w.eng;
+  let txt=w[type==='eng'?'eng':'cn'];
+  if(state.phonetic&&type==='eng') txt+=`\n${w.phonetic}`;
+  if(state.category) txt+=`\n[${w.category}]`;
+  card.textContent=txt;
+  card.onclick=()=>selectCard(card);
+  return card;
+}
+function selectCard(card){
+  play('sndClick');
+  if(state.sel===null){
+    state.sel=card;
+    card.classList.add('selected');
+  }else{
+    if(state.sel.dataset.word===card.dataset.word && state.sel!==card){
+      success(state.sel,card);
+    }else{
+      fail(state.sel,card);
+    }
+    state.sel.classList.remove('selected');
+    state.sel=null;
+  }
+}
+function success(c1,c2){
+  const w=state.all.find(x=>x.eng===c1.dataset.word);
+  play('sndSuccess');
+  setTimeout(()=>{
+    if(state.speech){ speak(w.eng); setTimeout(()=>speak(w.eng),1200); }
+  },200);
+  state.stats.total++;
+  state.stats.correct++;
+  renderStats();
+  const html=`🎉 太棒了！<br><b>${w.eng}</b> ${w.phonetic}<br>${w.cn}<br><br><button class="btn btn-pink" onclick="closeAndRemove('${w.eng}')">继续</button>`;
+  showModal(html);
+}
+function fail(c1,c2){
+  const w1=state.all.find(x=>x.eng===c1.dataset.word);
+  const w2=state.all.find(x=>x.eng===c2.dataset.word);
+  play('sndError');
+  state.stats.total++;
+  renderStats();
+  const html=`😢 错误！<br>正确配对：<b>${w1.eng}</b> ${w1.phonetic} —— ${w1.cn}<br>你选了：<b>${w2.cn}</b><br><br><button class="btn btn-pink" onclick="closeAndRemove('${w1.eng}')">继续</button>`;
+  showModal(html);
+  if(!state.errors.find(e=>e.eng===w1.eng)) state.errors.unshift(w1);
+  renderErrors();
+}
+function closeAndRemove(word){
+  document.querySelectorAll(`.card[data-word="${word}"]`).forEach(c=>c.remove());
+  closeModal();
+  if(!document.querySelectorAll('.card').length) endRound();
+}
+function endRound(){
+  clearInterval(state.tid);
+  play('sndWin');
+  const score = state.stats.correct * 5;
+  showModal(`🎊 本轮完成！<br>用时 ${state.timer}s<br>正确率 ${state.stats.total?Math.round(state.stats.correct/state.stats.total*100):0}%<br><b>🎯 得分：${score} 分 / 100</b><br><br><button class="btn btn-pink" onclick="closeModal();initGame();">再来一轮</button>`);
+}
+function startTimer(){
+  state.timer=0;
+  state.tid=setInterval(()=>{state.timer++;$('timer').textContent='⏱ 用时：'+state.timer+' 秒';},1000);
+}
+// 重玩本轮：同一批单词重新洗牌
+function resetSameRound(){
+  clearInterval(state.tid);
+  $('timer').textContent='⏱ 用时：0 秒';
+  renderRound();
+}
+['Sound','Speech'].forEach(k=>{
+  $(`toggle${k}`).onclick=function(){
+    const key=k.toLowerCase();
+    state[key]=!state[key];
+    this.textContent=this.textContent.replace(/(开|关)/,state[key]?'开':'关');
+  };
+});
+$('wordFile').onchange=function(e){
+  const file=e.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=function(){
+    const lines=reader.result.split(/\r?\n/).filter(Boolean);
+    state.all=lines.map(l=>{
+      const [eng,cn,phonetic='',category='']=l.split(',');
+      return{eng,cn,phonetic,category};
+    });
+    initGame();
+  };
+  reader.readAsText(file);
+};
+renderStats();
+renderErrors();
+initGame();
+</script>
+</body>
+</html>
